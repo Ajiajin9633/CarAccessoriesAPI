@@ -144,6 +144,64 @@ public static class DbInitializer
             });
             await context.SaveChangesAsync();
         }
+
+        // 6. Seed Default Service Slots (Bays & Capacity)
+        if (!await context.ServiceSlots.AnyAsync())
+        {
+            var defaultSlots = new List<ServiceSlot>
+            {
+                new() { SlotName = "09:00 AM - 10:00 AM", StartTime = "09:00", EndTime = "10:00", Capacity = 3, IsActive = true },
+                new() { SlotName = "10:00 AM - 11:00 AM", StartTime = "10:00", EndTime = "11:00", Capacity = 3, IsActive = true },
+                new() { SlotName = "11:00 AM - 12:00 PM", StartTime = "11:00", EndTime = "12:00", Capacity = 3, IsActive = true },
+                new() { SlotName = "12:00 PM - 01:00 PM", StartTime = "12:00", EndTime = "13:00", Capacity = 2, IsActive = true },
+                new() { SlotName = "02:00 PM - 03:00 PM", StartTime = "14:00", EndTime = "15:00", Capacity = 3, IsActive = true },
+                new() { SlotName = "03:00 PM - 04:00 PM", StartTime = "15:00", EndTime = "16:00", Capacity = 3, IsActive = true },
+                new() { SlotName = "04:00 PM - 05:00 PM", StartTime = "16:00", EndTime = "17:00", Capacity = 3, IsActive = true },
+                new() { SlotName = "05:00 PM - 06:00 PM", StartTime = "17:00", EndTime = "18:00", Capacity = 2, IsActive = true },
+            };
+            await context.ServiceSlots.AddRangeAsync(defaultSlots);
+            await context.SaveChangesAsync();
+        }
+
+        // 6. Seed Default Vendors / Suppliers
+        if (!await context.Vendors.AnyAsync())
+        {
+            var defaultVendors = new List<Vendor>
+            {
+                new()
+                {
+                    Name = "Bosch Automotive Wholesale India",
+                    ContactPerson = "Rajesh Nair",
+                    PhoneNumber = "9845012345",
+                    Email = "orders@boschauto-supply.in",
+                    Address = "Industrial Area, Peenya, Bengaluru",
+                    GstNumber = "29AABCB1234A1Z5",
+                    IsActive = true
+                },
+                new()
+                {
+                    Name = "AutoGrip Accessories & Styling Hub",
+                    ContactPerson = "Vikram Sharma",
+                    PhoneNumber = "9820054321",
+                    Email = "supplies@autogrip-parts.com",
+                    Address = "Automotive Mall, Andheri East, Mumbai",
+                    GstNumber = "27AAACA5678B1Z2",
+                    IsActive = true
+                },
+                new()
+                {
+                    Name = "Royal Pre-Owned Cars Wholesale Network",
+                    ContactPerson = "Mohammad Farhan",
+                    PhoneNumber = "9711098765",
+                    Email = "inventory@royalpreownedcars.com",
+                    Address = "Ring Road Automotive Hub, New Delhi",
+                    GstNumber = "07AAACR9988C1Z8",
+                    IsActive = true
+                }
+            };
+            await context.Vendors.AddRangeAsync(defaultVendors);
+            await context.SaveChangesAsync();
+        }
     }
 
     private static async Task EnsureColumnsExistAsync(ApplicationDbContext context)
@@ -153,6 +211,24 @@ public static class DbInitializer
             var connection = context.Database.GetDbConnection();
             await connection.OpenAsync();
             using var cmd = connection.CreateCommand();
+
+            // Check Products table columns
+            cmd.CommandText = "PRAGMA table_info(Products);";
+            var existingProdCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var reader = await cmd.ExecuteReaderAsync())
+            {
+                while (await reader.ReadAsync())
+                {
+                    existingProdCols.Add(reader.GetString(1));
+                }
+            }
+
+            if (!existingProdCols.Contains("ImageUrlsJson"))
+            {
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE Products ADD COLUMN ImageUrlsJson TEXT NULL;";
+                await alterCmd.ExecuteNonQueryAsync();
+            }
 
             // Check Customers table columns
             cmd.CommandText = "PRAGMA table_info(Customers);";
@@ -217,6 +293,131 @@ public static class DbInitializer
             {
                 using var alterCmd = connection.CreateCommand();
                 alterCmd.CommandText = "ALTER TABLE Bills ADD COLUMN StaffId TEXT NULL;";
+                await alterCmd.ExecuteNonQueryAsync();
+            }
+            if (!existingBillCols.Contains("ServiceSlotId"))
+            {
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE Bills ADD COLUMN ServiceSlotId INTEGER NULL;";
+                await alterCmd.ExecuteNonQueryAsync();
+            }
+            if (!existingBillCols.Contains("ServiceSlotName"))
+            {
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE Bills ADD COLUMN ServiceSlotName TEXT NULL;";
+                await alterCmd.ExecuteNonQueryAsync();
+            }
+            if (!existingBillCols.Contains("ServiceBookingDate"))
+            {
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE Bills ADD COLUMN ServiceBookingDate TEXT NULL;";
+                await alterCmd.ExecuteNonQueryAsync();
+            }
+
+            // Ensure Vendors & Purchase Orders SQLite tables exist
+            using (var createTableCmd = connection.CreateCommand())
+            {
+                createTableCmd.CommandText = @"
+                    CREATE TABLE IF NOT EXISTS Vendors (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Name TEXT NOT NULL,
+                        ContactPerson TEXT NULL,
+                        PhoneNumber TEXT NOT NULL,
+                        Email TEXT NULL,
+                        Address TEXT NULL,
+                        GstNumber TEXT NULL,
+                        IsActive INTEGER NOT NULL DEFAULT 1,
+                        CreatedAt TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS PurchaseOrders (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        PoNumber TEXT NOT NULL,
+                        VendorId INTEGER NOT NULL,
+                        VendorName TEXT NOT NULL,
+                        OrderDate TEXT NOT NULL,
+                        ReceivedDate TEXT NULL,
+                        Status TEXT NOT NULL DEFAULT 'Received',
+                        Subtotal TEXT NOT NULL DEFAULT '0.0',
+                        ShippingCharges TEXT NOT NULL DEFAULT '0.0',
+                        OtherCharges TEXT NOT NULL DEFAULT '0.0',
+                        DiscountAmount TEXT NOT NULL DEFAULT '0.0',
+                        TotalAmount TEXT NOT NULL DEFAULT '0.0',
+                        Notes TEXT NULL,
+                        CreatedByStaff TEXT NOT NULL DEFAULT 'Admin',
+                        StockAdded INTEGER NOT NULL DEFAULT 0,
+                        CreatedAt TEXT NOT NULL,
+                        FOREIGN KEY (VendorId) REFERENCES Vendors(Id) ON DELETE RESTRICT
+                    );
+
+                    CREATE TABLE IF NOT EXISTS PurchaseOrderItems (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        PurchaseOrderId INTEGER NOT NULL,
+                        ProductId INTEGER NULL,
+                        ItemName TEXT NOT NULL,
+                        ItemType TEXT NOT NULL DEFAULT 'Accessory',
+                        Quantity INTEGER NOT NULL DEFAULT 1,
+                        UnitCostPrice TEXT NOT NULL DEFAULT '0.0',
+                        NewSellingPrice TEXT NULL,
+                        TotalCost TEXT NOT NULL DEFAULT '0.0',
+                        FOREIGN KEY (PurchaseOrderId) REFERENCES PurchaseOrders(Id) ON DELETE CASCADE,
+                        FOREIGN KEY (ProductId) REFERENCES Products(Id) ON DELETE SET NULL
+                    );
+                ";
+                await createTableCmd.ExecuteNonQueryAsync();
+            }
+
+            // Check PurchaseOrders columns
+            cmd.CommandText = "PRAGMA table_info(PurchaseOrders);";
+            var existingPoCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var reader = await cmd.ExecuteReaderAsync())
+            {
+                while (await reader.ReadAsync())
+                {
+                    existingPoCols.Add(reader.GetString(1));
+                }
+            }
+
+            if (!existingPoCols.Contains("Subtotal"))
+            {
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE PurchaseOrders ADD COLUMN Subtotal TEXT NOT NULL DEFAULT '0.0';";
+                await alterCmd.ExecuteNonQueryAsync();
+            }
+            if (!existingPoCols.Contains("ShippingCharges"))
+            {
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE PurchaseOrders ADD COLUMN ShippingCharges TEXT NOT NULL DEFAULT '0.0';";
+                await alterCmd.ExecuteNonQueryAsync();
+            }
+            if (!existingPoCols.Contains("OtherCharges"))
+            {
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE PurchaseOrders ADD COLUMN OtherCharges TEXT NOT NULL DEFAULT '0.0';";
+                await alterCmd.ExecuteNonQueryAsync();
+            }
+            if (!existingPoCols.Contains("DiscountAmount"))
+            {
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE PurchaseOrders ADD COLUMN DiscountAmount TEXT NOT NULL DEFAULT '0.0';";
+                await alterCmd.ExecuteNonQueryAsync();
+            }
+
+            // Check PurchaseOrderItems columns
+            cmd.CommandText = "PRAGMA table_info(PurchaseOrderItems);";
+            var existingPoItemCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var reader = await cmd.ExecuteReaderAsync())
+            {
+                while (await reader.ReadAsync())
+                {
+                    existingPoItemCols.Add(reader.GetString(1));
+                }
+            }
+
+            if (!existingPoItemCols.Contains("NewSellingPrice"))
+            {
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE PurchaseOrderItems ADD COLUMN NewSellingPrice TEXT NULL;";
                 await alterCmd.ExecuteNonQueryAsync();
             }
 

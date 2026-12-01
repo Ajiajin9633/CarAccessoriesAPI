@@ -61,17 +61,20 @@ public class BillingController : ControllerBase
                 var product = await _context.Products.FindAsync(itemDto.ProductId.Value);
                 if (product != null)
                 {
+                    // Strict Stock Validation: Staff cannot bill if stock is zero or insufficient
+                    if (product.StockQuantity <= 0)
+                    {
+                        return BadRequest($"Cannot generate bill: '{product.Name}' is out of stock (0 available).");
+                    }
+
+                    if (product.StockQuantity < itemDto.Quantity)
+                    {
+                        return BadRequest($"Cannot generate bill: '{product.Name}' has insufficient stock. Available: {product.StockQuantity}, Requested: {itemDto.Quantity}.");
+                    }
+
                     unitPrice = product.Price;
                     itemName = product.Name;
-
-                    if (product.StockQuantity >= itemDto.Quantity)
-                    {
-                        product.StockQuantity -= itemDto.Quantity;
-                    }
-                    else
-                    {
-                        product.StockQuantity = 0;
-                    }
+                    product.StockQuantity -= itemDto.Quantity;
 
                     _context.StockMovements.Add(new StockMovement
                     {
@@ -79,7 +82,7 @@ public class BillingController : ControllerBase
                         QuantityChanged = -itemDto.Quantity,
                         MovementType = "Sale",
                         Remarks = $"Billed to {dto.CustomerName} ({dto.CustomerPhone})",
-                        CreatedByStaff = "Staff"
+                        CreatedByStaff = !string.IsNullOrWhiteSpace(dto.StaffName) ? dto.StaffName : "Staff"
                     });
                 }
             }
@@ -158,6 +161,28 @@ public class BillingController : ControllerBase
             await _context.SaveChangesAsync();
         }
 
+        // Service Slot & Capacity Validation
+        ServiceSlot? selectedSlot = null;
+        DateTime? bookingDate = null;
+
+        if (dto.ServiceSlotId.HasValue)
+        {
+            selectedSlot = await _context.ServiceSlots.FindAsync(dto.ServiceSlotId.Value);
+            if (selectedSlot != null)
+            {
+                bookingDate = dto.ServiceBookingDate?.Date ?? DateTime.UtcNow.Date;
+
+                // Check capacity
+                var activeBookings = await _context.ServiceSlotBookings
+                    .CountAsync(b => b.ServiceSlotId == selectedSlot.Id && b.BookingDate.Date == bookingDate.Value && b.Status != "Cancelled");
+
+                if (activeBookings >= selectedSlot.Capacity)
+                {
+                    return BadRequest($"Slot '{selectedSlot.SlotName}' has reached maximum capacity ({selectedSlot.Capacity} bays) for {bookingDate.Value:yyyy-MM-dd}. Please select another slot.");
+                }
+            }
+        }
+
         var bill = new Bill
         {
             BillNumber = billNumber,
@@ -166,6 +191,9 @@ public class BillingController : ControllerBase
             CustomerPhone = dto.CustomerPhone.Trim(),
             VehicleNumber = dto.VehicleNumber?.Trim(),
             CustomerAddress = dto.CustomerAddress?.Trim(),
+            ServiceSlotId = selectedSlot?.Id,
+            ServiceSlotName = selectedSlot?.SlotName ?? dto.ServiceSlotName,
+            ServiceBookingDate = bookingDate,
             StaffName = !string.IsNullOrWhiteSpace(dto.StaffName) ? dto.StaffName.Trim() : "Staff",
             StaffId = dto.StaffId,
             SubTotal = subTotal,
@@ -183,6 +211,25 @@ public class BillingController : ControllerBase
 
         _context.Bills.Add(bill);
         await _context.SaveChangesAsync();
+
+        // Create Slot Booking record
+        if (selectedSlot != null && bookingDate.HasValue)
+        {
+            var washItem = dto.Items.FirstOrDefault(i => i.CarWashServiceId.HasValue);
+            _context.ServiceSlotBookings.Add(new ServiceSlotBooking
+            {
+                ServiceSlotId = selectedSlot.Id,
+                BillId = bill.Id,
+                BookingDate = bookingDate.Value,
+                CustomerName = dto.CustomerName.Trim(),
+                CustomerPhone = dto.CustomerPhone.Trim(),
+                VehicleNumber = dto.VehicleNumber?.Trim(),
+                ServiceName = washItem?.ItemName ?? "Car Wash / Detailing Service",
+                Status = "Booked",
+                CreatedAt = DateTime.UtcNow
+            });
+            await _context.SaveChangesAsync();
+        }
 
         return CreatedAtAction(nameof(GetBillById), new { id = bill.Id }, bill);
     }

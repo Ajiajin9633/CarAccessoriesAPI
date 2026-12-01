@@ -36,7 +36,8 @@ public record CreateProductDto(
     int MinStockAlert,
     string? Description,
     string? Brand,
-    string? ImageUrl
+    string? ImageUrl,
+    string? ImageUrlsJson = null
 );
 
 public record UpdateProductDto(
@@ -51,7 +52,8 @@ public record UpdateProductDto(
     string? Description,
     string? Brand,
     string? ImageUrl,
-    bool IsActive
+    bool IsActive,
+    string? ImageUrlsJson = null
 );
 
 public record UpdateStockDto(
@@ -100,7 +102,10 @@ public record CreateBillDto(
     string? Notes,
     List<CreateBillItemDto> Items,
     string? OfflineBillNumber = null,
-    DateTime? OfflineCreatedAt = null
+    DateTime? OfflineCreatedAt = null,
+    int? ServiceSlotId = null,
+    string? ServiceSlotName = null,
+    DateTime? ServiceBookingDate = null
 );
 
 public record CustomerLookupDto(
@@ -156,5 +161,117 @@ public record RecentBillSummaryDto(
     decimal TotalAmount,
     string PaymentMode,
     DateTime CreatedAt,
-    int ItemsCount
+    int ItemsCount,
+    string? ServiceSlotName = null,
+    DateTime? ServiceBookingDate = null
+);
+
+// Service Slot & Capacity DTOs
+public record ServiceSlotDto(
+    int Id,
+    string SlotName,
+    string StartTime,
+    string EndTime,
+    int Capacity,
+    bool IsActive,
+    DateTime CreatedAt
+);
+
+public record CreateServiceSlotDto(
+    string SlotName,
+    string StartTime,
+    string EndTime,
+    int Capacity,
+    bool IsActive = true
+);
+
+public record UpdateServiceSlotDto(
+    int Id,
+    string SlotName,
+    string StartTime,
+    string EndTime,
+    int Capacity,
+    bool IsActive
+);
+
+public record SlotAvailabilityDto(
+    int Id,
+    string SlotName,
+    string StartTime,
+    string EndTime,
+    int Capacity,
+    int BookedCount,
+    int AvailableCount,
+    bool IsAvailable,
+    bool IsActive
+);
+
+public record ServiceSlotBookingDto(
+    int Id,
+    int ServiceSlotId,
+    string SlotName,
+    int? BillId,
+    string? BillNumber,
+    DateTime BookingDate,
+    string CustomerName,
+    string CustomerPhone,
+    string? VehicleNumber,
+    string ServiceName,
+    string Status,
+    DateTime CreatedAt
+);
+
+// Vendor & Purchase Order DTOs
+public record CreateVendorDto(
+    string Name,
+    string? ContactPerson,
+    string PhoneNumber,
+    string? Email,
+    string? Address,
+    string? GstNumber
+);
+
+public record UpdateVendorDto(
+    int Id,
+    string Name,
+    string? ContactPerson,
+    string PhoneNumber,
+    string? Email,
+    string? Address,
+    string? GstNumber,
+    bool IsActive
+);
+
+public record CreatePurchaseOrderItemDto(
+    int? ProductId,
+    string ItemName,
+    string ItemType,
+    int Quantity,
+    decimal UnitCostPrice,
+    decimal? NewSellingPrice = null
+);
+
+public record CreatePurchaseOrderDto(
+    int VendorId,
+    DateTime OrderDate,
+    string? Notes,
+    string? StaffName,
+    decimal ShippingCharges = 0,
+    decimal OtherCharges = 0,
+    decimal DiscountAmount = 0,
+    List<CreatePurchaseOrderItemDto>? Items = null
+);
+
+// File Upload DTOs
+public record UploadImageBase64Dto(
+    string Base64Data,
+    string? FileName,
+    string FolderType // "Products" or "UsedCars"
+);
+
+public record UploadResponseDto(
+    string Url,
+    string DiskPath,
+    string FileName,
+    long SizeBytes
 );

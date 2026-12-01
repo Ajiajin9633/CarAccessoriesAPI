@@ -27,8 +27,9 @@ public class Product
 
     public int MinStockAlert { get; set; } = 5;
 
-    [MaxLength(500)]
     public string? ImageUrl { get; set; }
+
+    public string? ImageUrlsJson { get; set; }
 
     [MaxLength(1000)]
     public string? Description { get; set; }

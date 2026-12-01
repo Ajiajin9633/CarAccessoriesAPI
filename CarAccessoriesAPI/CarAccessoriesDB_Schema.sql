@@ -203,6 +203,9 @@ BEGIN
         [CustomerPhone] NVARCHAR(20) NOT NULL,
         [VehicleNumber] NVARCHAR(50) NULL,
         [CustomerAddress] NVARCHAR(300) NULL,
+        [ServiceSlotId] INT NULL,
+        [ServiceSlotName] NVARCHAR(100) NULL,
+        [ServiceBookingDate] DATETIME2 NULL,
         [StaffId] NVARCHAR(MAX) NULL,
         [StaffName] NVARCHAR(MAX) NOT NULL DEFAULT '',
         [SubTotal] DECIMAL(18,2) NOT NULL,
@@ -258,6 +261,43 @@ BEGIN
         CONSTRAINT [FK_StockMovements_Products_ProductId] FOREIGN KEY ([ProductId]) REFERENCES [dbo].[Products] ([Id]) ON DELETE CASCADE
     );
     CREATE INDEX [IX_StockMovements_ProductId] ON [dbo].[StockMovements] ([ProductId]);
+END
+GO
+
+-- ServiceSlots (Car Wash & Detailing Service Bays & Capacity Master)
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'ServiceSlots')
+BEGIN
+    CREATE TABLE [dbo].[ServiceSlots] (
+        [Id] INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        [SlotName] NVARCHAR(100) NOT NULL,
+        [StartTime] NVARCHAR(20) NOT NULL,
+        [EndTime] NVARCHAR(20) NOT NULL,
+        [Capacity] INT NOT NULL DEFAULT 3,
+        [IsActive] BIT NOT NULL DEFAULT 1,
+        [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE()
+    );
+END
+GO
+
+-- ServiceSlotBookings (Scheduled Wash Bookings & Capacity Audit)
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'ServiceSlotBookings')
+BEGIN
+    CREATE TABLE [dbo].[ServiceSlotBookings] (
+        [Id] INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        [ServiceSlotId] INT NOT NULL,
+        [BillId] INT NULL,
+        [BookingDate] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        [CustomerName] NVARCHAR(150) NOT NULL,
+        [CustomerPhone] NVARCHAR(30) NOT NULL,
+        [VehicleNumber] NVARCHAR(50) NULL,
+        [ServiceName] NVARCHAR(200) NOT NULL,
+        [Status] NVARCHAR(50) NOT NULL DEFAULT 'Booked',
+        [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        CONSTRAINT [FK_ServiceSlotBookings_ServiceSlots_ServiceSlotId] FOREIGN KEY ([ServiceSlotId]) REFERENCES [dbo].[ServiceSlots] ([Id]) ON DELETE CASCADE,
+        CONSTRAINT [FK_ServiceSlotBookings_Bills_BillId] FOREIGN KEY ([BillId]) REFERENCES [dbo].[Bills] ([Id]) ON DELETE SET NULL
+    );
+    CREATE INDEX [IX_ServiceSlotBookings_ServiceSlotId] ON [dbo].[ServiceSlotBookings] ([ServiceSlotId]);
+    CREATE INDEX [IX_ServiceSlotBookings_BookingDate] ON [dbo].[ServiceSlotBookings] ([BookingDate]);
 END
 GO
 
@@ -331,6 +371,22 @@ BEGIN
     INSERT INTO [dbo].[Customers] ([Name], [PhoneNumber], [VehicleNumber], [VehicleModel], [Address], [TotalVisits], [TotalSpent], [CreatedAt], [LastVisitAt])
     VALUES
     (N'Walk-in Customer', N'9999999999', N'DL 01 AB 1234', N'Hyundai Creta', N'New Delhi, India', 1, 0.00, GETUTCDATE(), GETUTCDATE());
+END
+GO
+
+-- Seed Default Service Slots (Capacity & Bays)
+IF NOT EXISTS (SELECT 1 FROM [dbo].[ServiceSlots])
+BEGIN
+    INSERT INTO [dbo].[ServiceSlots] ([SlotName], [StartTime], [EndTime], [Capacity], [IsActive], [CreatedAt])
+    VALUES
+    (N'09:00 AM - 10:00 AM', N'09:00', N'10:00', 3, 1, GETUTCDATE()),
+    (N'10:00 AM - 11:00 AM', N'10:00', N'11:00', 3, 1, GETUTCDATE()),
+    (N'11:00 AM - 12:00 PM', N'11:00', N'12:00', 3, 1, GETUTCDATE()),
+    (N'12:00 PM - 01:00 PM', N'12:00', N'13:00', 2, 1, GETUTCDATE()),
+    (N'02:00 PM - 03:00 PM', N'14:00', N'15:00', 3, 1, GETUTCDATE()),
+    (N'03:00 PM - 04:00 PM', N'15:00', N'16:00', 3, 1, GETUTCDATE()),
+    (N'04:00 PM - 05:00 PM', N'16:00', N'17:00', 3, 1, GETUTCDATE()),
+    (N'05:00 PM - 06:00 PM', N'17:00', N'18:00', 2, 1, GETUTCDATE());
 END
 GO
 

@@ -63,6 +63,7 @@ public class ProductsController : ControllerBase
             Description = dto.Description,
             Brand = dto.Brand,
             ImageUrl = dto.ImageUrl,
+            ImageUrlsJson = dto.ImageUrlsJson,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         };
@@ -102,6 +103,7 @@ public class ProductsController : ControllerBase
         product.Description = dto.Description;
         product.Brand = dto.Brand;
         product.ImageUrl = dto.ImageUrl;
+        product.ImageUrlsJson = dto.ImageUrlsJson;
         product.IsActive = dto.IsActive;
 
         await _context.SaveChangesAsync();

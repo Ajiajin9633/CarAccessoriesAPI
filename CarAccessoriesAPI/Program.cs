@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -96,6 +97,20 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowAll");
+
+// Serve folder-wise uploads from C:\CarAccessories\Uploads at /uploads
+var uploadsDir = @"C:\CarAccessories\Uploads";
+if (!Directory.Exists(uploadsDir))
+{
+    Directory.CreateDirectory(Path.Combine(uploadsDir, "Products"));
+    Directory.CreateDirectory(Path.Combine(uploadsDir, "UsedCars"));
+}
+
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsDir),
+    RequestPath = "/uploads"
+});
 
 app.UseAuthentication();
 app.UseAuthorization();

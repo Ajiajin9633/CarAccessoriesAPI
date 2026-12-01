@@ -91,7 +91,9 @@ public class ReportsController : ControllerBase
                 b.TotalAmount,
                 b.PaymentMode,
                 b.CreatedAt,
-                b.Items.Count
+                b.Items.Count,
+                b.ServiceSlotName,
+                b.ServiceBookingDate
             ))
             .ToList();
 

@@ -28,6 +28,11 @@ public class Bill
     [MaxLength(300)]
     public string? CustomerAddress { get; set; }
 
+    public int? ServiceSlotId { get; set; }
+    [MaxLength(100)]
+    public string? ServiceSlotName { get; set; }
+    public DateTime? ServiceBookingDate { get; set; }
+
     public string? StaffId { get; set; }
     public string StaffName { get; set; } = string.Empty;
 
