@@ -17,23 +17,81 @@ public class ReportsController : ControllerBase
     }
 
     [HttpGet("dashboard")]
-    public async Task<ActionResult<DashboardReportDto>> GetDashboardReport()
+    public async Task<ActionResult<DashboardReportDto>> GetDashboardReport(
+        [FromQuery] DateTime? startDate = null,
+        [FromQuery] DateTime? endDate = null,
+        [FromQuery] string? paymentMode = null,
+        [FromQuery] string? staffName = null,
+        [FromQuery] string? search = null)
     {
-        var bills = await _context.Bills
+        var availableStaff = await _context.Bills
+            .Select(b => string.IsNullOrWhiteSpace(b.StaffName) ? "Staff" : b.StaffName)
+            .Distinct()
+            .OrderBy(s => s)
+            .ToListAsync();
+
+        var query = _context.Bills
             .Include(b => b.Items)
+            .AsQueryable();
+
+        if (startDate.HasValue)
+        {
+            var startUtc = startDate.Value.Kind == DateTimeKind.Utc
+                ? startDate.Value
+                : startDate.Value.ToUniversalTime();
+            query = query.Where(b => b.CreatedAt >= startUtc);
+        }
+
+        if (endDate.HasValue)
+        {
+            var endUtc = endDate.Value.Kind == DateTimeKind.Utc
+                ? endDate.Value
+                : endDate.Value.ToUniversalTime();
+            query = query.Where(b => b.CreatedAt <= endUtc);
+        }
+
+        if (!string.IsNullOrWhiteSpace(paymentMode) && !string.Equals(paymentMode, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(b => b.PaymentMode == paymentMode);
+        }
+
+        if (!string.IsNullOrWhiteSpace(staffName) && !string.Equals(staffName, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.Equals(staffName, "Staff", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(b => string.IsNullOrWhiteSpace(b.StaffName) || b.StaffName == "Staff");
+            }
+            else
+            {
+                query = query.Where(b => b.StaffName == staffName);
+            }
+        }
+
+        var bills = await query
             .OrderByDescending(b => b.CreatedAt)
             .ToListAsync();
 
-        decimal totalRevenue = bills.Sum(b => b.TotalAmount);
-        decimal totalDiscounts = bills.Sum(b => b.DiscountAmount);
-        decimal totalGst = bills.Sum(b => b.GstAmount);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLowerInvariant();
+            bills = bills.Where(b =>
+                b.BillNumber.ToLowerInvariant().Contains(term) ||
+                b.CustomerName.ToLowerInvariant().Contains(term) ||
+                b.CustomerPhone.Contains(term) ||
+                (!string.IsNullOrEmpty(b.VehicleNumber) && b.VehicleNumber.ToLowerInvariant().Contains(term))
+            ).ToList();
+        }
+
+        decimal totalRevenue = Math.Round(bills.Sum(b => b.TotalAmount), 0, MidpointRounding.AwayFromZero);
+        decimal totalDiscounts = Math.Round(bills.Sum(b => b.DiscountAmount), 0, MidpointRounding.AwayFromZero);
+        decimal totalGst = Math.Round(bills.Sum(b => b.GstAmount), 0, MidpointRounding.AwayFromZero);
         int totalBillsCount = bills.Count;
 
         var allItems = bills.SelectMany(b => b.Items).ToList();
 
-        decimal accessoriesRev = allItems.Where(i => i.ItemType == "Product" || i.ItemType == "Accessory").Sum(i => i.TotalPrice);
-        decimal washRev = allItems.Where(i => i.ItemType == "CarWash").Sum(i => i.TotalPrice);
-        decimal carsRev = allItems.Where(i => i.ItemType == "UsedCar").Sum(i => i.TotalPrice);
+        decimal accessoriesRev = Math.Round(allItems.Where(i => i.ItemType == "Product" || i.ItemType == "Accessory").Sum(i => i.TotalPrice), 0, MidpointRounding.AwayFromZero);
+        decimal washRev = Math.Round(allItems.Where(i => i.ItemType == "CarWash").Sum(i => i.TotalPrice), 0, MidpointRounding.AwayFromZero);
+        decimal carsRev = Math.Round(allItems.Where(i => i.ItemType == "UsedCar").Sum(i => i.TotalPrice), 0, MidpointRounding.AwayFromZero);
 
         var products = await _context.Products.ToListAsync();
         int totalStockUnits = products.Sum(p => p.StockQuantity);
@@ -45,7 +103,7 @@ public class ReportsController : ControllerBase
             .GroupBy(i => i.ItemType)
             .Select(g => new CategorySalesDto(
                 g.Key == "Product" || g.Key == "Accessory" ? "Car Accessories" : (g.Key == "CarWash" ? "Car Wash & Detailing" : "Used Cars Sales"),
-                g.Sum(x => x.TotalPrice),
+                Math.Round(g.Sum(x => x.TotalPrice), 0, MidpointRounding.AwayFromZero),
                 g.Sum(x => x.Quantity)
             ))
             .ToList();
@@ -56,7 +114,7 @@ public class ReportsController : ControllerBase
             .Select(g => new TopSellingItemDto(
                 g.Key,
                 g.Sum(x => x.Quantity),
-                g.Sum(x => x.TotalPrice)
+                Math.Round(g.Sum(x => x.TotalPrice), 0, MidpointRounding.AwayFromZero)
             ))
             .OrderByDescending(x => x.QuantitySold)
             .Take(8)
@@ -68,15 +126,15 @@ public class ReportsController : ControllerBase
             .Select(g => new StaffSalesSummaryDto(
                 g.Key,
                 g.Count(),
-                g.Sum(x => x.TotalAmount),
-                g.Any() ? Math.Round(g.Sum(x => x.TotalAmount) / g.Count(), 2) : 0
+                Math.Round(g.Sum(x => x.TotalAmount), 0, MidpointRounding.AwayFromZero),
+                g.Any() ? Math.Round(g.Sum(x => x.TotalAmount) / g.Count(), 0, MidpointRounding.AwayFromZero) : 0
             ))
             .OrderByDescending(s => s.TotalBilled)
             .ToList();
 
         // Detailed recent bills
         var recentBills = bills
-            .Take(100)
+            .Take(200)
             .Select(b => new RecentBillSummaryDto(
                 b.Id,
                 b.BillNumber,
@@ -111,7 +169,8 @@ public class ReportsController : ControllerBase
             salesByCategory,
             topSelling,
             recentBills,
-            staffSales
+            staffSales,
+            availableStaff
         ));
     }
 }

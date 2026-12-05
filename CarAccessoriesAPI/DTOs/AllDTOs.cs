@@ -142,7 +142,8 @@ public record DashboardReportDto(
     List<CategorySalesDto> SalesByCategory,
     List<TopSellingItemDto> TopSellingItems,
     List<RecentBillSummaryDto> RecentBills,
-    List<StaffSalesSummaryDto> StaffSales
+    List<StaffSalesSummaryDto> StaffSales,
+    List<string>? AvailableStaff = null
 );
 
 public record CategorySalesDto(string Category, decimal Amount, int ItemsCount);
